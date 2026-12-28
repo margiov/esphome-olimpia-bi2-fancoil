@@ -168,7 +168,7 @@ function render() {
   $('probes').textContent = !al ? '–' : al.value ? 'Faulty' : 'OK';
   const m = val(MANUAL), hasManual = m != null && m >= 5, o = st('text_sensor/Room temperature source');
   $('source').textContent = (o === 'Home Assistant' ? 'Comes from the sensor through Home Assistant.' : o === 'Manual' ? 'Using the manual value: Home Assistant is unavailable.'
-    : o ? 'Home Assistant is unavailable: using the last received value.' : '') + (hasManual ? ` Manual fallback value: ${fmt(m)} °C.` : ' The manual value is only used if Home Assistant is unavailable.');
+    : o === 'Default' ? 'No temperature received yet: using 20 °C.' : o ? 'Home Assistant is unavailable: using the last received value.' : '') + (hasManual ? ` Manual fallback value: ${fmt(m)} °C.` : ' The manual value is only used if Home Assistant is unavailable.');
   $('clear').hidden = !hasManual;
   const rows = [...DIAG, ...PARAM.map(n => ['sensor/' + n, n.replace(' 204', ' (register 204)').replace(' 205', ' (register 205)')])];
   $('tab').replaceChildren(...rows.filter(([k]) => E[k]).map(([k, n]) => {

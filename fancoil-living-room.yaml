@@ -22,6 +22,15 @@ esphome:
     - priority: 600    # before Wi-Fi starts
       then:
         - lambda: wifi_settings::instance().load();
+    - priority: 550    # after the climate entity has loaded its saved state
+      then:
+        # Without any room temperature the component writes 0 °C, and the fan coil
+        # opens the valves and runs the fan even when it is off
+        - lambda: |-
+            if (std::isnan(id(fancoil).current_temperature)) {
+              id(default_active) = true;
+              id(fancoil).set_external_ambient_temperature(20.0f);
+            }
     - priority: 245    # right after Wi-Fi starts
       then:
         - lambda: wifi_settings::instance().prepare_ip();
@@ -103,6 +112,10 @@ globals:
   - id: manual_active
     type: bool
     initial_value: "false"
+  - id: default_active   # 20 °C in use: no real temperature received yet
+    type: bool
+    restore_value: true
+    initial_value: "false"
 
 # Room temperature source: HA when available, otherwise the manual value
 # (after 10 min without HA, 2 min after boot, or immediately when it is edited)
@@ -119,10 +132,11 @@ script:
           const uint32_t now = millis();
           const float manual = id(manual_temp).state;
           const bool ha_ok = id(api_srv).is_connected(true) && !std::isnan(id(room_temp).state);
-          std::string source = "Last received value";
+          std::string source = id(default_active) ? "Default" : "Last received value";
           if (ha_ok) {
             apply(id(room_temp).state);
             id(manual_active) = false;
+            id(default_active) = false;
             id(never_ha) = false;
             id(last_ha) = now;
             source = "Home Assistant";
@@ -131,6 +145,7 @@ script:
             if (immediate || now - id(last_ha) > wait) id(manual_active) = true;
             if (id(manual_active)) {
               apply(manual);
+              id(default_active) = false;
               source = "Manual";
             }
           } else {

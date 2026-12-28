@@ -134,7 +134,7 @@ The page uses HTTP with digest authentication: keep it on your local network and
 ## Test status
 
 - **Modbus**: communication tested on two Bi2 SL Smart S1 units with the B0872 kit, with ESPHome 2026.12.2.
-- **Web page, static IP, DHCP and fallback network**: tested on one ESP32 with an Italian-language build of this firmware. The English version compiles, and its page has been tested in a simulator.
+- **Web page, static IP, DHCP and fallback network**: tested on one ESP32 with an Italian-language build of this firmware. The English version runs on a second ESP32, where the page, DHCP and restart have been tested without a fan coil connected.
 - **Not tested yet**: the fan with hot or cold water circulating, and switching to a different Wi-Fi network.
 
 ## Files

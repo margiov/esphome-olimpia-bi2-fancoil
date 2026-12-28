@@ -278,8 +278,11 @@ function showDevice() {
 }
 $('restart').onclick = async () => {
   if (!confirm('Restart the ESP?')) return;
-  try { if (!(await fetch('/button/Restart/press', { method: 'POST' })).ok) throw 0; write('dmsg', 'Restarting…'); reconnect(); }
-  catch { write('dmsg', 'Command failed. Try again.', true); }
+  write('dmsg', 'Restarting…');
+  // the ESP may restart before it answers: no answer within 3 s is not an error
+  try { if (!(await fetch('/button/Restart/press', { method: 'POST', signal: AbortSignal.timeout(3000) })).ok) throw 0; }
+  catch (e) { if (e?.name !== 'TimeoutError') return write('dmsg', 'Command failed. Try again.', true); }
+  reconnect();
 };
 $('device').ontoggle = showDevice;
 $('network').ontoggle = () => { if ($('network').open) readNetwork(); };

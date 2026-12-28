@@ -31,6 +31,7 @@ esphome:
               id(default_active) = true;
               id(fancoil).set_external_ambient_temperature(20.0f);
             }
+        - lambda: id(auto_off_active).publish_state(false);   # known state even if the fan coil is off
     - priority: 245    # right after Wi-Fi starts
       then:
         - lambda: wifi_settings::instance().prepare_ip();
@@ -39,7 +40,7 @@ esphome:
         - lambda: wifi_settings::instance().register_handler();
   project:
     name: "margiov.olimpia-bi2-fancoil"
-    version: "1.1.0"   # firmware version, see CHANGELOG.md
+    version: "1.1.1"   # firmware version, see CHANGELOG.md
 
 esp32:
   board: esp32dev

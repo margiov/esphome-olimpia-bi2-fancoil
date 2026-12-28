@@ -48,6 +48,7 @@ button[aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:650}
 dt{color:var(--dim);font-size:.875rem}
 dd{margin:0;font-size:1.2rem;font-weight:600;font-variant-numeric:tabular-nums}
 .note{color:var(--dim);font-size:.9rem;margin:0 0 12px}
+footer.note{text-align:center;margin:0}
 form{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 label{display:grid;gap:4px;font-size:.875rem;color:var(--dim);flex:1 1 130px}
 input{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:46px;width:100%;color:var(--ink);font-size:1rem}
@@ -57,12 +58,12 @@ summary{cursor:pointer;font-weight:650;border-radius:6px}
 table{width:100%;border-collapse:collapse;margin-top:12px;font-size:.95rem}
 td{padding:9px 0;border-top:1px solid var(--line)}
 td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
-@media(min-width:760px){main{grid-template-columns:1fr 1fr;padding-top:36px}header,details{grid-column:1/-1}.hero{align-content:center}}
+@media(min-width:760px){main{grid-template-columns:1fr 1fr;padding-top:36px}header,details,footer{grid-column:1/-1}.hero{align-content:center}}
 @media(prefers-reduced-motion:no-preference){.val,.knob,button{transition:stroke .3s,opacity .3s,background .2s}}
 @media(max-width:359px){.seg{grid-template-columns:1fr 1fr}}
 #fwifi,#fip,#fap{margin-top:24px}#fwifi h2,#fip h2,#fwifi .note,#fap .note,.two,#fields{flex-basis:100%;margin-bottom:0}
 #fwifi label,#fap label{flex-basis:200px}#fwifi .chk,#fap .chk{flex-basis:100%;display:flex;align-items:center;gap:8px}
-.chk input{width:20px;min-height:20px;accent-color:var(--acc)}
+section>.chk{display:flex;align-items:center;gap:8px;margin-top:16px}.chk input{width:20px;min-height:20px;accent-color:var(--acc)}
 #nmsg:empty,#wmsg:empty,#imsg:empty,#dmsg:empty,#amsg:empty,#tmsg:empty{display:none}
 #nmsg:not(:empty){margin-top:12px;font-weight:600}
 button:disabled{opacity:.5;cursor:default}

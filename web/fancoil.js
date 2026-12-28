@@ -6,7 +6,7 @@ const PARAM = ['Minimum setpoint', 'Maximum setpoint', 'Hysteresis 204', 'Hyster
 const DIAG = [['binary_sensor/Remote control active', 'Remote control'], ['binary_sensor/Valve EV1', 'Valve EV1'], ['binary_sensor/Valve EV2', 'Valve EV2'],
   ['sensor/Requested fan speed', 'Requested fan speed'], ['sensor/Alarm code', 'Alarm code'],
   ['sensor/Fan coil Modbus errors', 'Modbus errors'], ['sensor/WiFi signal', 'Wi-Fi signal'], ['text_sensor/ESPHome version', 'Firmware version']];
-const CLIMATE = 'climate/Climate', FAN = 'select/Fan', MANUAL = 'number/Manual room temperature';
+const CLIMATE = 'climate/Climate', FAN = 'select/Fan', MANUAL = 'number/Manual room temperature', AUTO_OFF = 'switch/Auto-off without temperature';
 
 document.documentElement.lang = 'en';
 const meta = document.createElement('meta');
@@ -29,7 +29,8 @@ document.body.insertAdjacentHTML('beforeend', `<main>
  <section><dl class="facts">${fact('water', 'Water')}${fact('rpm', 'Fan')}${fact('valve', 'Valve')}${fact('probes', 'Probes')}</dl></section>
  <section><h2>Room temperature</h2><p class="note" id="source"></p>
   <form id="fman" novalidate><label>Manual value (°C)<input id="man" type="text" inputmode="decimal" autocomplete="off" placeholder="E.g. 20.5"></label>
-  <button>Save</button><button type="button" id="clear" hidden>Remove</button><p class="msg" id="mmsg" role="status"></p></form></section>
+  <button>Save</button><button type="button" id="clear" hidden>Remove</button><p class="msg" id="mmsg" role="status"></p></form>
+  <label class="chk"><input id="autooff" type="checkbox" disabled> Turn off after 20 minutes without a temperature</label></section>
 </div>
 <details><summary>Parameters and diagnostics</summary><table><tbody id="tab"></tbody></table></details>
 <details id="network"><summary>Wi-Fi network</summary><p class="msg" id="nmsg" role="status"></p><table><tbody id="ntab"></tbody></table>
@@ -54,6 +55,7 @@ document.body.insertAdjacentHTML('beforeend', `<main>
  <p class="msg" id="tmsg" role="status"></p><button type="button" id="tap">Start test</button></details>
 <details id="device"><summary>Device</summary><table><tbody id="dtab"></tbody></table><p class="note gap">Restarting the ESP takes a few seconds and keeps the fan coil settings.</p>
  <p class="msg" id="dmsg" role="status"></p><button type="button" id="restart">Restart the ESP</button></details>
+<footer class="note" id="version"></footer>
 </main>`);
 
 const $ = i => document.getElementById(i), E = {};
@@ -72,10 +74,10 @@ const limits = () => { const c = E[CLIMATE] || {}; return [num(c.min_temp) ?? 15
 const fraction = t => { const [a, b] = limits(); return Math.min(1, Math.max(0, (t - a) / (b - a))); };
 const target = () => draft ?? num(E[CLIMATE]?.target_temperature);
 
-async function send(id, action) {
+async function send(id, action, verb = 'set') {
   const [d, ...n] = id.split('/');
   try {
-    const r = await fetch(`/${d}/${encodeURIComponent(n.join('/'))}/set?${action}`, { method: 'POST' });
+    const r = await fetch(`/${d}/${encodeURIComponent(n.join('/'))}/${verb}${action ? '?' + action : ''}`, { method: 'POST' });
     if (!r.ok) throw 0;
     notice = '';
     return true;
@@ -122,6 +124,10 @@ $('fman').onsubmit = async e => {
   if (await send(MANUAL, 'value=' + v)) { $('man').value = ''; msg(`Saved: ${fmt(v)} °C`); } else msg(notice, true);
 };
 $('clear').onclick = async () => { if (await send(MANUAL, 'value=0')) msg('Manual value removed.'); else msg(notice, true); };
+$('autooff').onchange = async e => {
+  const on = e.target.checked;
+  if (await send(AUTO_OFF, '', on ? 'turn_on' : 'turn_off')) msg(on ? 'Auto-off enabled.' : 'Auto-off disabled.'); else msg(notice, true);
+};
 
 function statusText(mode) {
   const c = E[CLIMATE], water = val('sensor/Water temperature'), rpm = val('sensor/Fan speed');
@@ -129,7 +135,7 @@ function statusText(mode) {
   if (notice) return [notice, true];
   if (!c) return ['', false];
   if (E['binary_sensor/Probe alarm']?.value === true) return ['The fan coil reports a faulty probe.', true];
-  if (mode === 'OFF') return ['Off', false];
+  if (mode === 'OFF') return E['binary_sensor/Turned off without temperature']?.value === true ? ['Turned off: no room temperature for 20 minutes', true] : ['Off', false];
   if (c.action === 'HEATING') return !rpm && water != null && min != null && water < min
     ? [`Water at ${fmt(water, 0)} °C: the fan starts above ${fmt(min, 0)} °C`, false] : ['Heating', false];
   if (c.action === 'COOLING') return !rpm && water != null && max != null && water > max
@@ -170,6 +176,9 @@ function render() {
   $('source').textContent = (o === 'Home Assistant' ? 'Comes from the sensor through Home Assistant.' : o === 'Manual' ? 'Using the manual value: Home Assistant is unavailable.'
     : o === 'Default' ? 'No temperature received yet: using 20 °C.' : o ? 'Home Assistant is unavailable: using the last received value.' : '') + (hasManual ? ` Manual fallback value: ${fmt(m)} °C.` : ' The manual value is only used if Home Assistant is unavailable.');
   $('clear').hidden = !hasManual;
+  $('version').textContent = st('text_sensor/Firmware version') ? 'Firmware ' + st('text_sensor/Firmware version') : '';
+  $('autooff').disabled = !E[AUTO_OFF];
+  $('autooff').checked = st(AUTO_OFF) === 'ON';
   const rows = [...DIAG, ...PARAM.map(n => ['sensor/' + n, n.replace(' 204', ' (register 204)').replace(' 205', ' (register 205)')])];
   $('tab').replaceChildren(...rows.filter(([k]) => E[k]).map(([k, n]) => {
     const r = document.createElement('tr'), a = r.insertCell(), b = r.insertCell();
@@ -274,7 +283,7 @@ $('fip').onsubmit = e => {
 function showDevice() {
   if (!bootTime) return;
   const m = Math.floor((Date.now() - bootTime) / 60000), g = Math.floor(m / 1440), h = Math.floor(m / 60) % 24;
-  fillTable('dtab', [['Uptime', (g ? g + ' d ' : '') + (h || g ? h + ' h ' : '') + m % 60 + ' min'], ['ESPHome version', String(st('text_sensor/ESPHome version') || '–').split(' ')[0]]]);
+  fillTable('dtab', [['Firmware version', st('text_sensor/Firmware version') || '–'], ['Uptime', (g ? g + ' d ' : '') + (h || g ? h + ' h ' : '') + m % 60 + ' min'], ['ESPHome version', String(st('text_sensor/ESPHome version') || '–').split(' ')[0]]]);
 }
 $('restart').onclick = async () => {
   if (!confirm('Restart the ESP?')) return;

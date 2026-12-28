@@ -13,6 +13,7 @@ The fan coil protocol is handled by [r0bb10's `olimpia_bridge` component](https:
 
 - Mode, target temperature and fan speed from Home Assistant and from the web page.
 - Room temperature from a Home Assistant sensor, with a manual fallback value. Until the first temperature arrives, the firmware uses 20 °C.
+- Auto-off: if the fan coil is on and no temperature (sensor or manual value) is available for 20 minutes, it is turned off. It stays off until you turn it on again. You can disable this from the web page or from Home Assistant.
 - Readings of water temperature, fan, valves, alarms and fan coil parameters.
 - Works without Home Assistant and without Internet access.
 - Wi-Fi network and static IP or DHCP can be changed from the page, with automatic rollback if the new settings do not work.
@@ -127,6 +128,7 @@ The page uses HTTP with digest authentication: keep it on your local network and
 |---|---|
 | **E5** on the display, high "Modbus errors" | The fan coil receives no valid messages. Check CF, bU, Ad and the contacts, then swap A and B with the breaker off. |
 | Fan stopped while heating | Water below 30 °C (the limit is shown in the parameters). When cooling, the limit is 20 °C. |
+| The page says "Turned off: no room temperature for 20 minutes" | Home Assistant or the room sensor was unavailable. Check them and turn the fan coil on again, or set a manual temperature. |
 | Dark panel that does not react to touch | Normal in rE mode while the fan coil is off. |
 | Touch panel only shows "rE" | Remote control is active, normal. |
 | Forgot the passwords saved from the page | Over USB: `uvx esptool erase-flash`, then flash the firmware again. Flashing alone keeps the saved settings. |
@@ -136,6 +138,7 @@ The page uses HTTP with digest authentication: keep it on your local network and
 - **Modbus**: communication tested on two Bi2 SL Smart S1 units with the B0872 kit, with ESPHome 2026.12.2.
 - **Web page, static IP, DHCP and fallback network**: tested on ESP32 boards; the fallback network with an Italian-language build of this firmware.
 - **20 °C default**: tested on a freshly erased ESP32 and with a fan coil connected: fan stopped and valves closed while off.
+- **Auto-off**: tested on a fan coil with the timer shortened to 2 minutes: without a temperature, disabled, and with a manual value.
 - **Not tested yet**: the fan with hot or cold water circulating, and switching to a different Wi-Fi network.
 
 ## Files
@@ -143,6 +146,7 @@ The page uses HTTP with digest authentication: keep it on your local network and
 | File | Content |
 |---|---|
 | `fancoil-living-room.yaml` | example configuration |
+| `CHANGELOG.md` | firmware versions |
 | `secrets.example.yaml` | template for passwords and keys |
 | `web/fancoil.js`, `web/fancoil.css` | web page; it looks entities up by name, so renaming them requires changes here too |
 | `web/wifi_settings.h` | network, static IP and fallback network |

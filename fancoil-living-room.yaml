@@ -39,7 +39,7 @@ esphome:
         - lambda: wifi_settings::instance().register_handler();
   project:
     name: "margiov.olimpia-bi2-fancoil"
-    version: "1.0.0"
+    version: "1.1.0"   # firmware version, see CHANGELOG.md
 
 esp32:
   board: esp32dev
@@ -112,6 +112,9 @@ globals:
   - id: manual_active
     type: bool
     initial_value: "false"
+  - id: no_temp_since    # millis() of the last time the fan coil was off or had a valid temperature
+    type: uint32_t
+    initial_value: "0"
   - id: default_active   # 20 °C in use: no real temperature received yet
     type: bool
     restore_value: true
@@ -152,6 +155,22 @@ script:
             id(manual_active) = false;
           }
           if (id(temp_source).state != source) id(temp_source).publish_state(source);
+
+          // Auto-off: on for 20 min with neither the sensor nor the manual value
+          if (id(fancoil).mode == climate::CLIMATE_MODE_OFF) {
+            id(no_temp_since) = now;   // auto_off_active stays on to explain why it is off
+          } else if (ha_ok || id(manual_active) || !id(auto_off).state) {
+            id(no_temp_since) = now;
+            id(auto_off_active).publish_state(false);
+          } else if (now - id(no_temp_since) > 20 * 60000) {
+            ESP_LOGW("auto_off", "No room temperature for 20 min: turning the fan coil off");
+            auto call = id(fancoil).make_call();
+            call.set_mode(climate::CLIMATE_MODE_OFF);
+            call.perform();
+            id(auto_off_active).publish_state(true);
+          } else {
+            id(auto_off_active).publish_state(false);
+          }
 
 # The web server does not expose the climate entity's fan mode
 select:
@@ -201,6 +220,17 @@ number:
         - script.execute:
             id: update_room_temp
             immediate: !lambda "return millis() > 10000;"  # not when restored after a restart
+
+switch:
+  - platform: template
+    id: auto_off
+    name: "Auto-off without temperature"
+    icon: mdi:thermometer-off
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    web_server:
+      sorting_group_id: g_controls
 
 # UART2: GPIO1/3 are left to the USB console
 uart:
@@ -441,6 +471,12 @@ binary_sensor:
       sorting_group_id: g_status
     device_class: problem
   - platform: template
+    id: auto_off_active
+    name: "Turned off without temperature"
+    device_class: problem
+    web_server:
+      sorting_group_id: g_status
+  - platform: template
     id: remote_active
     name: "Remote control active"
     web_server:
@@ -460,6 +496,12 @@ text_sensor:
     web_server:
       sorting_group_id: g_status
     update_interval: never
+  - platform: template
+    name: "Firmware version"
+    icon: mdi:tag
+    entity_category: diagnostic
+    update_interval: 1h
+    lambda: return std::string(ESPHOME_PROJECT_VERSION);
   - platform: version
     name: "ESPHome version"
     hide_timestamp: false

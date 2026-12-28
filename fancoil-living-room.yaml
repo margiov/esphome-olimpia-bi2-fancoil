@@ -1,0 +1,538 @@
+# One copy of this file per fan coil: only the three values below need changing.
+substitutions:
+  hostname: fancoil-living-room               # network name, also used for the fallback Wi-Fi
+  room: "Living Room"
+  temp_sensor: sensor.living_room_temperature   # Home Assistant sensor
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/r0bb10/esphome-olimpia-bridge.git
+      # component pinned to a commit (main as of 2026-08-20)
+      ref: b2b8e825a0aa213dfc12c3a7eb508cd6a93ed2cf
+    components: [olimpia_bridge]
+
+esphome:
+  name: ${hostname}
+  friendly_name: "Fancoil ${room}"
+  comment: "Olimpia Splendid Bi2 SL Smart S1 via B0872"
+  includes:
+    - web/wifi_settings.h   # network, IP address and fallback network from the web page
+  on_boot:
+    - priority: 600    # before Wi-Fi starts
+      then:
+        - lambda: wifi_settings::instance().load();
+    - priority: 245    # right after Wi-Fi starts
+      then:
+        - lambda: wifi_settings::instance().prepare_ip();
+    - priority: -100
+      then:
+        - lambda: wifi_settings::instance().register_handler();
+  project:
+    name: "margiov.olimpia-bi2-fancoil"
+    version: "1.0.0"
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+    version: recommended
+
+preferences:
+  flash_write_interval: 0s
+
+logger:
+
+api:
+  id: api_srv
+  reboot_timeout: 0s   # no restart when Home Assistant is not connected
+  encryption:
+    key: !secret api_key
+  services:
+    - service: read_register
+      variables:
+        address: int
+        reg: int
+      then:
+        - lambda: id(olimpia).read_register(address, reg);
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:                  # fallback: page at http://192.168.4.1
+    ssid: "${hostname}"
+    password: !secret ap_password
+
+# Local page: http://<ip>  username admin, password in secrets.yaml
+web_server:
+  port: 80
+  version: 3
+  # custom page served by the ESP: empty css_url and js_url = nothing from the Internet
+  css_url: ""
+  js_url: ""
+  css_include: web/fancoil.css
+  js_include: web/fancoil.js
+  ota: false
+  log: false
+  auth:
+    type: digest
+    username: admin
+    password: !secret web_password
+  sorting_groups:
+    - id: g_controls
+      name: "Controls"
+      sorting_weight: 10
+    - id: g_status
+      name: "Status"
+      sorting_weight: 20
+    - id: g_parameters
+      name: "Parameters"
+      sorting_weight: 30
+
+globals:
+  - id: last_ha      # millis() of the last valid temperature from HA
+    type: uint32_t
+    initial_value: "0"
+  - id: never_ha
+    type: bool
+    initial_value: "true"
+  - id: manual_active
+    type: bool
+    initial_value: "false"
+
+# Room temperature source: HA when available, otherwise the manual value
+# (after 10 min without HA, 2 min after boot, or immediately when it is edited)
+script:
+  - id: update_room_temp
+    parameters:
+      immediate: bool
+    then:
+      - lambda: |-
+          auto apply = [](float t) {
+            float c = id(fancoil).current_temperature;
+            if (std::isnan(c) || std::abs(c - t) > 0.05f) id(fancoil).set_external_ambient_temperature(t);
+          };
+          const uint32_t now = millis();
+          const float manual = id(manual_temp).state;
+          const bool ha_ok = id(api_srv).is_connected(true) && !std::isnan(id(room_temp).state);
+          std::string source = "Last received value";
+          if (ha_ok) {
+            apply(id(room_temp).state);
+            id(manual_active) = false;
+            id(never_ha) = false;
+            id(last_ha) = now;
+            source = "Home Assistant";
+          } else if (!std::isnan(manual) && manual >= 5.0f) {
+            const uint32_t wait = id(never_ha) ? 120000 : 600000;
+            if (immediate || now - id(last_ha) > wait) id(manual_active) = true;
+            if (id(manual_active)) {
+              apply(manual);
+              source = "Manual";
+            }
+          } else {
+            id(manual_active) = false;
+          }
+          if (id(temp_source).state != source) id(temp_source).publish_state(source);
+
+# The web server does not expose the climate entity's fan mode
+select:
+  - platform: template
+    id: fan_select
+    name: "Fan"
+    icon: mdi:fan
+    options: ["Auto", "Night", "Low", "High"]
+    update_interval: 1s
+    web_server:
+      sorting_group_id: g_controls
+      sorting_weight: 2
+    lambda: |-
+      if (!id(fancoil).fan_mode.has_value()) return {};
+      switch (*id(fancoil).fan_mode) {
+        case climate::CLIMATE_FAN_LOW: return std::string("Low");
+        case climate::CLIMATE_FAN_QUIET: return std::string("Night");
+        case climate::CLIMATE_FAN_HIGH: return std::string("High");
+        default: return std::string("Auto");
+      }
+    set_action:
+      - lambda: |-
+          auto call = id(fancoil).make_call();
+          if (x == "Low") call.set_fan_mode(climate::CLIMATE_FAN_LOW);
+          else if (x == "Night") call.set_fan_mode(climate::CLIMATE_FAN_QUIET);
+          else if (x == "High") call.set_fan_mode(climate::CLIMATE_FAN_HIGH);
+          else call.set_fan_mode(climate::CLIMATE_FAN_AUTO);
+          call.perform();
+
+number:
+  - platform: template
+    id: manual_temp
+    name: "Manual room temperature"   # 0 = not set
+    icon: mdi:thermometer-lines
+    unit_of_measurement: "°C"
+    min_value: 0
+    max_value: 35
+    step: 0.5
+    initial_value: 0
+    restore_value: true
+    optimistic: true
+    mode: box
+    web_server:
+      sorting_group_id: g_controls
+    on_value:
+      then:
+        - script.execute:
+            id: update_room_temp
+            immediate: !lambda "return millis() > 10000;"  # not when restored after a restart
+
+# UART2: GPIO1/3 are left to the USB console
+uart:
+  id: modbus_uart
+  tx_pin:
+    number: GPIO17  # -> DI; MAX3485 A to the orange wire, B to the yellow one
+    inverted: false
+  rx_pin:
+    number: GPIO16  # <- RO
+    inverted: false
+  baud_rate: 9600
+  data_bits: 7
+  parity: EVEN
+  stop_bits: 1
+
+olimpia_bridge:
+  id: olimpia
+  handler: olimpia_modbus
+  use_ema: false    # the filter gets stuck when the temperature returns to its previous value
+  uart_id: modbus_uart
+  de_pin: GPIO4     # P4  -> DE
+  re_pin: GPIO18    # P18 -> RE
+  error_ratio_sensor:
+    name: "Modbus errors"
+  climates:
+    - name: "Climate"   # in HA: "Fancoil ${room} Climate"
+      id: fancoil
+      web_server:
+        sorting_group_id: g_controls
+        sorting_weight: 1
+      address: 1
+      water_temperature_sensor:
+        name: "Water temperature"
+      device_error_ratio_sensor:
+        name: "Fan coil Modbus errors"
+
+sensor:
+  - platform: homeassistant
+    id: room_temp
+    entity_id: ${temp_sensor}
+    on_value:
+      then:
+        - lambda: |-
+            id(fancoil).set_external_ambient_temperature(x);
+
+  - platform: wifi_signal
+    name: "WiFi signal"
+    update_interval: 60s
+
+  - platform: template
+    id: room_temp_used
+    name: "Room temperature in use"
+    web_server:
+      sorting_group_id: g_status
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    device_class: temperature
+    state_class: measurement
+
+  - platform: template
+    id: active_setpoint
+    name: "Active setpoint"
+    web_server:
+      sorting_group_id: g_status
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    device_class: temperature
+    state_class: measurement
+
+  - platform: template
+    id: rpm_target
+    name: "Requested fan speed"
+    web_server:
+      sorting_group_id: g_status
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    state_class: measurement
+
+  - platform: template
+    id: rpm_real
+    name: "Fan speed"
+    web_server:
+      sorting_group_id: g_status
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    state_class: measurement
+
+  - platform: template
+    id: alarm_code
+    name: "Alarm code"
+    web_server:
+      sorting_group_id: g_status
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    id: c_set_min
+    name: "Minimum setpoint"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_set_max
+    name: "Maximum setpoint"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_hyst_204
+    name: "Hysteresis 204"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_hyst_205
+    name: "Hysteresis 205"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_min_cool
+    name: "Minimum fan speed cooling"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_min_heat
+    name: "Minimum fan speed heating"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_max_cool
+    name: "Maximum auto fan speed cooling"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_max_heat
+    name: "Maximum auto fan speed heating"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_night
+    name: "Night fan speed"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_rpm_max
+    name: "Maximum fan speed"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "rpm"
+    accuracy_decimals: 0
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_water_min
+    name: "Minimum heating water temperature"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+  - platform: template
+    id: c_water_max
+    name: "Maximum cooling water temperature"
+    web_server:
+      sorting_group_id: g_parameters
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: never
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: template
+    id: ev1
+    name: "Valve EV1"
+    web_server:
+      sorting_group_id: g_status
+    device_class: opening
+  - platform: template
+    id: ev2
+    name: "Valve EV2"
+    web_server:
+      sorting_group_id: g_status
+    device_class: opening
+  - platform: template
+    id: probe_alarm
+    name: "Probe alarm"
+    web_server:
+      sorting_group_id: g_status
+    device_class: problem
+  - platform: template
+    id: remote_active
+    name: "Remote control active"
+    web_server:
+      sorting_group_id: g_status
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: temp_source
+    name: "Room temperature source"
+    update_interval: never
+    web_server:
+      sorting_group_id: g_controls
+  - platform: template
+    id: active_mode
+    name: "Active mode"
+    web_server:
+      sorting_group_id: g_status
+    update_interval: never
+  - platform: version
+    name: "ESPHome version"
+    hide_timestamp: false
+
+button:
+  - platform: restart
+    name: "Restart"
+
+# Fan coil readings. In rE mode register 0 echoes the temperature written by the ESP (reg 103)
+interval:
+  - interval: 1s
+    then:
+      - lambda: wifi_settings::instance().loop();
+
+  - interval: 30s
+    startup_delay: 20s
+    then:
+      - script.execute:
+          id: update_room_temp
+          immediate: false
+
+  - interval: 60s
+    startup_delay: 30s
+    then:
+      - lambda: |-
+          id(olimpia_modbus).read_register(1, 0, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(room_temp_used).publish_state((int16_t) v[0] * 0.1f); } else { id(room_temp_used).publish_state(NAN); }
+          });
+          id(olimpia_modbus).read_register(1, 8, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(active_setpoint).publish_state((int16_t) v[0] * 0.1f); } else { id(active_setpoint).publish_state(NAN); }
+          });
+          id(olimpia_modbus).read_register(1, 15, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(rpm_target).publish_state(v[0]); } else { id(rpm_target).publish_state(NAN); }
+          });
+          id(olimpia_modbus).read_register(1, 16, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(rpm_real).publish_state(v[0]); } else { id(rpm_real).publish_state(NAN); }
+          });
+          id(olimpia_modbus).read_register(1, 9, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(ev1).publish_state(v[0] & 0x4000); id(ev2).publish_state(v[0] & 0x0800); }
+          });
+          id(olimpia_modbus).read_register(1, 105, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(alarm_code).publish_state(v[0]); id(probe_alarm).publish_state(v[0] != 0); }
+          });
+          id(olimpia_modbus).read_register(1, 224, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(remote_active).publish_state(v[0] & 0x0004); }
+          });
+          id(olimpia_modbus).read_register(1, 233, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(active_mode).publish_state(v[0] == 0 ? "Auto" : v[0] == 3 ? "Heating" : v[0] == 5 ? "Cooling" : v[0] == 7 ? "Fan only" : "Code " + std::to_string(v[0])); }
+          });
+
+  # Configuration parameters: they rarely change
+  - interval: 1h
+    startup_delay: 45s
+    then:
+      - lambda: |-
+          id(olimpia_modbus).read_register(1, 202, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_set_min).publish_state((int16_t) v[0] * 0.1f); }
+          });
+          id(olimpia_modbus).read_register(1, 203, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_set_max).publish_state((int16_t) v[0] * 0.1f); }
+          });
+          id(olimpia_modbus).read_register(1, 204, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_hyst_204).publish_state((int16_t) v[0] * 0.1f); }
+          });
+          id(olimpia_modbus).read_register(1, 205, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_hyst_205).publish_state((int16_t) v[0] * 0.1f); }
+          });
+          id(olimpia_modbus).read_register(1, 210, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_min_cool).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 211, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_min_heat).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 212, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_max_cool).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 213, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_max_heat).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 215, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_night).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 216, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_rpm_max).publish_state(v[0]); }
+          });
+          id(olimpia_modbus).read_register(1, 218, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_water_min).publish_state((int16_t) v[0] * 0.1f); }
+          });
+          id(olimpia_modbus).read_register(1, 219, 1, [](bool ok, std::vector<uint16_t> v) {
+            if (ok && !v.empty()) { id(c_water_max).publish_state((int16_t) v[0] * 0.1f); }
+          });

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 430" font-family="sans-serif" role="img" aria-label="Wiring between ESP32, MAX3485 and fan coil">
+<rect width="960" height="430" fill="#fff"/>
+<rect x="30" y="50" width="170" height="330" rx="12" fill="#eef1f5" stroke="#444" stroke-width="2"/><text x="115.0" y="28" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">ESP32</text><text x="115.0" y="410" text-anchor="middle" font-size="15" fill="#444">powered over USB</text>
+<rect x="370" y="50" width="190" height="330" rx="12" fill="#fdeeee" stroke="#444" stroke-width="2"/><text x="465.0" y="28" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">MAX3485</text><text x="465.0" y="410" text-anchor="middle" font-size="15" fill="#444">3.3 V module</text>
+<rect x="760" y="50" width="170" height="330" rx="12" fill="#f0f0ea" stroke="#444" stroke-width="2"/><text x="845.0" y="28" text-anchor="middle" font-size="20" font-weight="bold" fill="#222">Fan coil</text><text x="845.0" y="410" text-anchor="middle" font-size="15" fill="#444">MODBUS terminal block</text>
+<path d="M200 90H370" stroke="#c62828" stroke-width="4"/><text x="188" y="96" text-anchor="end" font-size="18" fill="#222">3V3</text><text x="382" y="96" font-size="18" fill="#222">VCC</text>
+<path d="M200 140H370" stroke="#222" stroke-width="4"/><text x="188" y="146" text-anchor="end" font-size="18" fill="#222">GND</text><text x="382" y="146" font-size="18" fill="#222">GND</text>
+<path d="M200 190H370" stroke="#7b1fa2" stroke-width="4"/><text x="188" y="196" text-anchor="end" font-size="18" fill="#222">P17</text><text x="382" y="196" font-size="18" fill="#222">DI</text>
+<path d="M200 240H370" stroke="#1565c0" stroke-width="4"/><text x="188" y="246" text-anchor="end" font-size="18" fill="#222">P16</text><text x="382" y="246" font-size="18" fill="#222">RO</text>
+<path d="M200 290H370" stroke="#2e7d32" stroke-width="4"/><text x="188" y="296" text-anchor="end" font-size="18" fill="#222">P4</text><text x="382" y="296" font-size="18" fill="#222">DE</text>
+<path d="M200 340H370" stroke="#e65100" stroke-width="4"/><text x="188" y="346" text-anchor="end" font-size="18" fill="#222">P18</text><text x="382" y="346" font-size="18" fill="#222">RE</text>
+<path d="M560 165H760" stroke="#e8590c" stroke-width="4"/><text x="548" y="171" text-anchor="end" font-size="18" font-weight="bold" fill="#222">A</text><text x="772" y="171" font-size="18" fill="#222">orange (B)</text>
+<path d="M560 240H760" stroke="#d9a800" stroke-width="4"/><text x="548" y="246" text-anchor="end" font-size="18" font-weight="bold" fill="#222">B</text><text x="772" y="246" font-size="18" fill="#222">yellow (A)</text>
+<text x="548" y="321" text-anchor="end" font-size="18" fill="#777">GND</text><text x="575" y="321" font-size="15" fill="#777">not connected</text></svg>

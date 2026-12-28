@@ -24,7 +24,7 @@ The fan coil protocol is handled by [r0bb10's `olimpia_bridge` component](https:
 |---|---|
 | ESP32 DevKitC (WROOM-32) | 38 pins, USB-C. `P17` on the board means GPIO17. |
 | **MAX3485** module | **3.3 V**, with RO, RE, DE and DI pins. 5 V MAX485 modules and "auto-direction" modules with only TXD/RXD are not suitable. |
-| Good quality 5 V USB power supply | With a cheap charger the fan coil panel locked up. |
+| Good quality 5 V USB power supply | The ESP32 stays on all the time. |
 | USB **data** cable | For the first upload. |
 | Wires | Dupont wires between ESP32 and module; bare wire, such as a pair from a network cable, to the fan coil. |
 

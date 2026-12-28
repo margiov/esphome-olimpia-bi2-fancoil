@@ -60,7 +60,7 @@ The terminal block is behind the side panel, outside the electrical box, which d
 You need [`uv`](https://docs.astral.sh/uv/getting-started/installation/), which runs ESPHome without installing it.
 
 ```bash
-git clone https://github.com/margiov/esphome-olimpia-bi2-fancoil.git
+git clone https://github.com/margiov/-esphome-olimpia-bi2-fancoil.git esphome-olimpia-bi2-fancoil
 cd esphome-olimpia-bi2-fancoil
 cp secrets.example.yaml secrets.yaml
 chmod 600 secrets.yaml

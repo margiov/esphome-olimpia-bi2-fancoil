@@ -13,6 +13,7 @@ The fan coil protocol is handled by [r0bb10's `olimpia_bridge` component](https:
 
 - Mode, target temperature and fan speed from Home Assistant and from the web page.
 - Room temperature from a Home Assistant sensor, with a manual fallback value. Until the first temperature arrives, the firmware uses 20 °C.
+- ESP32 chip temperature, to check that the enclosure does not overheat. It is uncalibrated and does not measure the room.
 - Auto-off: if the fan coil is on and no temperature (sensor or manual value) is available for 20 minutes, it is turned off. It stays off until you turn it on again. You can disable this from the web page or from Home Assistant.
 - Readings of water temperature, fan, valves, alarms and fan coil parameters.
 - Works without Home Assistant and without Internet access.

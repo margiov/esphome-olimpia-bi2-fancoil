@@ -40,7 +40,7 @@ esphome:
         - lambda: wifi_settings::instance().register_handler();
   project:
     name: "margiov.olimpia-bi2-fancoil"
-    version: "1.1.1"   # firmware version, see CHANGELOG.md
+    version: "1.2.0"   # firmware version, see CHANGELOG.md
 
 esp32:
   board: esp32dev
@@ -276,6 +276,12 @@ sensor:
       then:
         - lambda: |-
             id(fancoil).set_external_ambient_temperature(x);
+
+  # Chip temperature, not the room: uncalibrated, useful to spot overheating in the enclosure
+  - platform: internal_temperature
+    name: "ESP temperature"
+    update_interval: 60s
+    entity_category: diagnostic
 
   - platform: wifi_signal
     name: "WiFi signal"

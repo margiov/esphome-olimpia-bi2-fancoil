@@ -283,7 +283,8 @@ $('fip').onsubmit = e => {
 function showDevice() {
   if (!bootTime) return;
   const m = Math.floor((Date.now() - bootTime) / 60000), g = Math.floor(m / 1440), h = Math.floor(m / 60) % 24;
-  fillTable('dtab', [['Firmware version', st('text_sensor/Firmware version') || '–'], ['Uptime', (g ? g + ' d ' : '') + (h || g ? h + ' h ' : '') + m % 60 + ' min'], ['ESPHome version', String(st('text_sensor/ESPHome version') || '–').split(' ')[0]]]);
+  const temp = val('sensor/ESP temperature');
+  fillTable('dtab', [['Firmware version', st('text_sensor/Firmware version') || '–'], ['ESP temperature (chip)', temp == null ? '–' : fmt(temp, 0) + ' °C'], ['Uptime', (g ? g + ' d ' : '') + (h || g ? h + ' h ' : '') + m % 60 + ' min'], ['ESPHome version', String(st('text_sensor/ESPHome version') || '–').split(' ')[0]]]);
 }
 $('restart').onclick = async () => {
   if (!confirm('Restart the ESP?')) return;

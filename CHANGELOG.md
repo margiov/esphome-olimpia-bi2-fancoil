@@ -2,6 +2,10 @@
 
 The version is `esphome.project.version` in the YAML file. It is shown at the bottom of the web page, under *Device*, and in Home Assistant.
 
+## 1.2.0 - 2026-12-29
+
+- The ESP32 chip temperature is shown under *Device* and in Home Assistant, to spot overheating in the enclosure.
+
 ## 1.1.1 - 2026-12-28
 
 - "Turned off without temperature" has a value right after a restart, instead of staying unknown until the fan coil is turned on.
